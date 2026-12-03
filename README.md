@@ -14,11 +14,10 @@ It is a plain static site: HTML, CSS and JS, with D3 vendored. There is no build
 2. After you pick a skill, related skills are offered:
    - **similar** skills, by semantic similarity of concept embeddings;
    - **broader** and **narrower** skills, from the taxonomy hierarchy.
-3. **Map:** you can switch between three views. All views show counts, never percentages.
+3. **Map:** you can switch between two views. Both show counts, never percentages.
    - **Demanda:** postings by state, plus city dots.
    - **Oferta:** syllabi by state, plus campus dots. Hatched states mean no syllabi were collected there.
-   - **Ambas:** a 3×3 bivariate view of demand by supply.
-4. **Recorrido** animates the three views in turn. It runs automatically the first time a skill is selected.
+4. **Recorrido / Tour** animates the two views in turn. It runs automatically the first time a skill is selected.
 5. Click a state, either on the map or in the ranking, to see:
    - the demand side: occupations (SINCO), job titles, industries (SCIAN), employers and cities;
    - the supply side: degrees, courses and campuses;
@@ -42,6 +41,15 @@ Coverage rules:
 - **Related:** it teaches a broader, narrower or very similar concept, using the taxonomy hierarchy and the 5 nearest concepts by embedding.
 - Only degrees with at least 20 collected syllabi are compared.
 - "Not taught" means not found in that degree's collected syllabi.
+
+## Language
+
+An **ES | EN** switch in the header changes both pages. The choice is remembered in the browser and travels in links
+(`#lang=en`).
+- Interface text is translated in `i18n.js`, which also has the page-level text.
+- Skill, family, NIST competency, industry (NAICS), degree, course and campus names come from the English fields of the data.
+- The SINCO occupation names have no official English version. They are translated in `build/occupations_en.json`.
+- Job titles, employers, cities and job-posting phrasings stay in their original language.
 
 ## Rebuilding the data
 

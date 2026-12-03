@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Brechas de habilidades AM</title>
+  <title data-en="AM Skills Gaps">Brechas de habilidades AM</title>
   <meta name="description" content="Qué carreras del TecNM cubren las habilidades de manufactura avanzada que piden los empleos, y cuáles faltan.">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -14,22 +14,25 @@
     <div class="brand">
       <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><circle cx="11" cy="16" r="8" class="lg-d"/><circle cx="21" cy="16" r="8" class="lg-s"/></svg>
       <div>
-        <h1>Brechas entre carreras y empleos</h1>
-        <p class="sub">Qué habilidades AM que piden los empleos enseñan las carreras del TecNM, y cuáles faltan.</p>
+        <h1 data-en="Gaps between degrees and jobs">Brechas entre carreras y empleos</h1>
+        <p class="sub" data-en="Which AM skills that jobs ask for are taught by TecNM degrees, and which are missing.">Qué habilidades AM que piden los empleos enseñan las carreras del TecNM, y cuáles faltan.</p>
       </div>
     </div>
-    <nav class="pages" aria-label="Páginas">
-      <a href="index.html">Mapa</a><a href="brechas.html" aria-current="page">Brechas</a>
-    </nav>
+    <div class="top-right">
+      <nav class="pages" aria-label="Páginas">
+        <a href="index.html" data-page="index.html" data-en="Map">Mapa</a><a href="brechas.html" data-page="brechas.html" aria-current="page" data-en="Gaps">Brechas</a>
+      </nav>
+      <div class="lang" role="group" aria-label="Idioma / Language"><button data-lang="es" class="on">ES</button><button data-lang="en">EN</button></div>
+    </div>
   </header>
 
   <section class="search-card gap-bar">
     <div class="seg big" role="tablist" aria-label="Vista">
-      <button role="tab" data-view="job" class="on">Quiero este empleo</button>
-      <button role="tab" data-view="degree">Estudié esta carrera</button>
-      <button role="tab" data-view="nation">Brechas nacionales</button>
+      <button role="tab" data-view="job" class="on" data-en="I want this job">Quiero este empleo</button>
+      <button role="tab" data-view="degree" data-en="I studied this degree">Estudié esta carrera</button>
+      <button role="tab" data-view="nation" data-en="National gaps">Brechas nacionales</button>
     </div>
-    <label class="state-pick">Demanda en
+    <label class="state-pick"><span data-en="Demand in">Demanda en</span>
       <select id="state"></select>
     </label>
   </section>
@@ -37,10 +40,11 @@
   <!-- View 1: occupation → degrees -->
   <section class="view" id="v-job">
     <div class="card">
-      <label class="step" for="occQ"><span class="num">1</span> Elige un empleo</label>
+      <label class="step" for="occQ"><span class="num">1</span> <span data-en="Choose a job">Elige un empleo</span></label>
       <div class="search-wrap">
         <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
         <input id="occQ" type="search" autocomplete="off" placeholder="Ocupación o puesto: p. ej. técnico de mantenimiento, ingeniero de calidad, almacenista…"
+               data-en-ph="Occupation or job title: e.g. maintenance technician, quality engineer, warehouse…"
                role="combobox" aria-expanded="false" aria-controls="occSug">
         <div id="occSug" class="suggest" role="listbox" hidden></div>
       </div>
@@ -48,16 +52,16 @@
     </div>
     <div class="grid gap-grid">
       <div class="card">
-        <div class="card-head"><span class="step"><span class="num">2</span> Carreras que más cubren sus habilidades</span>
-          <span class="hint">Clic en una carrera para ver qué cubre y qué falta</span></div>
+        <div class="card-head"><span class="step"><span class="num">2</span> <span data-en="Degrees that cover most of its skills">Carreras que más cubren sus habilidades</span></span>
+          <span class="hint" data-en="Click a degree to see what it covers and what is missing">Clic en una carrera para ver qué cubre y qué falta</span></div>
         <div class="cov-legend"></div>
         <div id="degRank"></div>
       </div>
       <div class="card">
-        <div class="card-head"><span class="step"><span class="num">3</span> <span id="skillTitle">Habilidades del empleo</span></span></div>
+        <div class="card-head"><span class="step"><span class="num">3</span> <span id="skillTitle"></span></span></div>
         <div class="seg small" id="skillFilter" role="tablist">
-          <button data-f="all" class="on">Todas</button><button data-f="miss">✗ Faltan</button>
-          <button data-f="rel">~ Relacionadas</button><button data-f="ok">✓ Se enseñan</button>
+          <button data-f="all" class="on"></button><button data-f="miss"></button>
+          <button data-f="rel"></button><button data-f="ok"></button>
         </div>
         <div id="skillList"></div>
       </div>
@@ -67,20 +71,20 @@
   <!-- View 2: degree → occupations -->
   <section class="view" id="v-degree" hidden>
     <div class="card">
-      <label class="step" for="degSel"><span class="num">1</span> Elige una carrera</label>
+      <label class="step" for="degSel"><span class="num">1</span> <span data-en="Choose a degree">Elige una carrera</span></label>
       <select id="degSel" class="big-select"></select>
       <div id="degHead" class="occ-head"></div>
     </div>
     <div class="grid gap-grid">
       <div class="card">
-        <div class="card-head"><span class="step"><span class="num">2</span> Empleos para los que mejor prepara</span>
-          <span class="hint">Clic para ver las habilidades que faltan</span></div>
+        <div class="card-head"><span class="step"><span class="num">2</span> <span data-en="Jobs it best prepares for">Empleos para los que mejor prepara</span></span>
+          <span class="hint" data-en="Click to see the missing skills">Clic para ver las habilidades que faltan</span></div>
         <div class="cov-legend"></div>
         <div id="occRank"></div>
       </div>
       <div class="card">
-        <div class="card-head"><span class="step"><span class="num">3</span> Perfil por competencia NIST</span></div>
-        <p class="hint" style="margin:0 0 10px">Izquierda: vacantes que piden habilidades de la competencia. Derecha: habilidades distintas que la carrera enseña en ella. Cada lado tiene su propia escala.</p>
+        <div class="card-head"><span class="step"><span class="num">3</span> <span data-en="Profile by NIST competency">Perfil por competencia NIST</span></span></div>
+        <p class="hint" style="margin:0 0 10px" data-en="Left: job postings asking for skills in the competency. Right: distinct skills the degree teaches in it. Each side has its own scale.">Izquierda: vacantes que piden habilidades de la competencia. Derecha: habilidades distintas que la carrera enseña en ella. Cada lado tiene su propia escala.</p>
         <div id="butterfly"></div>
       </div>
     </div>
@@ -90,35 +94,36 @@
   <section class="view" id="v-nation" hidden>
     <div class="grid gap-grid">
       <div class="card">
-        <div class="card-head"><span class="step"><span class="num">1</span> Demanda contra oferta, habilidad por habilidad</span>
-          <select id="compSel" class="small-select" aria-label="Competencia NIST"></select></div>
-        <p class="hint" style="margin:0 0 6px">Cada punto es una habilidad. Abajo a la derecha: muy pedidas y poco enseñadas. Clic para abrirla en el mapa.</p>
-        <div class="scatter-wrap"><svg id="scatter" role="img" aria-label="Dispersión de demanda y oferta por habilidad"></svg></div>
+        <div class="card-head"><span class="step"><span class="num">1</span> <span data-en="Demand against supply, skill by skill">Demanda contra oferta, habilidad por habilidad</span></span>
+          <select id="compSel" class="small-select" aria-label="NIST"></select></div>
+        <p class="hint" style="margin:0 0 6px" data-en="Each dot is a skill. Bottom right: often requested, rarely taught. Click to open it on the map.">Cada punto es una habilidad. Abajo a la derecha: muy pedidas y poco enseñadas. Clic para abrirla en el mapa.</p>
+        <div class="scatter-wrap"><svg id="scatter" role="img" aria-label="Demand vs supply"></svg></div>
       </div>
       <div class="card">
-        <div class="card-head"><span class="step"><span class="num">2</span> Más pedidas y menos enseñadas</span></div>
+        <div class="card-head"><span class="step"><span class="num">2</span> <span data-en="Most requested, least taught">Más pedidas y menos enseñadas</span></span></div>
         <div class="seg small" id="gapFilter" role="tablist">
-          <button data-g="none" class="on">Sin ningún programa</button><button data-g="few">En 1–3 programas</button>
+          <button data-g="none" class="on" data-en="In no syllabus">Sin ningún programa</button><button data-g="few" data-en="In 1–3 syllabi">En 1–3 programas</button>
         </div>
         <div id="gapList"></div>
       </div>
     </div>
     <div class="card" style="margin-top:16px">
-      <div class="card-head"><span class="step"><span class="num">3</span> Cobertura por carrera y competencia NIST</span>
-        <span class="hint">Celda = % de la demanda de esa competencia que la carrera cubre (exacta + relacionada). Solo competencias con 100 o más menciones.</span></div>
+      <div class="card-head"><span class="step"><span class="num">3</span> <span data-en="Coverage by degree and NIST competency">Cobertura por carrera y competencia NIST</span></span>
+        <span class="hint" data-en="Cell = % of that competency's demand that the degree covers (exact + related). Only competencies with 100 or more mentions.">Celda = % de la demanda de esa competencia que la carrera cubre (exacta + relacionada). Solo competencias con 100 o más menciones.</span></div>
       <div class="table-scroll" style="max-height:none"><table class="heat" id="heat"></table></div>
     </div>
   </section>
 
   <footer class="foot">
     <span id="footNote"></span>
-    <span><a href="https://github.com/habilidades-avanzadas/habilidades-avanzadas.github.io">Código del tablero</a></span>
+    <span><a href="https://github.com/habilidades-avanzadas/habilidades-avanzadas.github.io" data-en="Dashboard code">Código del tablero</a></span>
   </footer>
 </div>
 <div class="tooltip" id="tip" role="tooltip" hidden></div>
 
 <script src="vendor/d3.v7.9.0.min.js"></script>
 <script src="data/data.js"></script>
+<script src="i18n.js"></script>
 <script src="brechas.js"></script>
 </body>
 </html>

@@ -120,7 +120,6 @@ h1 { font-size: 20px; line-height: 1.2; margin: 0; letter-spacing: -.01em; }
 .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; flex: none; }
 .sw.d { background: var(--d); }
 .sw.s { background: var(--s); }
-.sw.b { background: linear-gradient(135deg, var(--d) 0 50%, var(--s) 50% 100%); }
 
 .chips-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; min-height: 8px; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -199,11 +198,6 @@ h1 { font-size: 20px; line-height: 1.2; margin: 0; letter-spacing: -.01em; }
 .legend .nodata { width: 12px; height: 10px; border-radius: 2px; border: 1px solid var(--line);
   background: repeating-linear-gradient(45deg, var(--nodata) 0 3px, var(--line) 3px 4px); }
 .legend .zero { width: 12px; height: 10px; border-radius: 2px; background: var(--zero); }
-.bivar { display: grid; grid-template-columns: auto auto; gap: 6px 8px; align-items: end; }
-.bivar .cells { display: grid; grid-template-columns: repeat(3, 16px); grid-template-rows: repeat(3, 16px); gap: 2px; }
-.bivar .cells i { border-radius: 2px; }
-.bivar .ax-y { writing-mode: vertical-rl; transform: rotate(180deg); color: var(--s); font-weight: 600; text-align: left; }
-.bivar .ax-x { grid-column: 2; color: var(--d); font-weight: 600; }
 .reset-state { position: absolute; bottom: 12px; right: 12px; border: 1px solid var(--line); background: var(--card);
   border-radius: 999px; padding: 5px 12px; font-size: 12.5px; }
 .check { display: flex; gap: 8px; align-items: flex-start; color: var(--ink-2); font-size: 12.5px; margin-top: 6px; cursor: pointer; }
@@ -300,6 +294,7 @@ dialog .x { position: absolute; right: 14px; top: 10px; border: 0; background: n
   h1 { font-size: 17px; }
   .sub { font-size: 13px; }
   .top .ghost { display: none; }
+  .top { flex-wrap: wrap; }
   .sg .counts span { min-width: 0; }
   .rel-row > span { min-width: 0; width: 100%; }
   .legend { position: static; margin-top: 6px; background: none; padding: 0; }
@@ -413,3 +408,9 @@ table.heat { border-collapse: separate; border-spacing: 2px; font-size: 12px; wi
   .bf { grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr); font-size: 11.5px; }
 }
 #scatter .ptk { stroke: var(--ink-3); stroke-width: 1; }
+
+/* language switch */
+.lang { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
+.lang button { border: 0; background: none; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: var(--ink-3); letter-spacing: .03em; }
+.lang button.on { background: var(--ink); color: var(--card); }
+@media (max-width: 640px) { .top-right { width: 100%; justify-content: space-between; } }

@@ -132,6 +132,7 @@ def tidy_title(t) -> str:
 
 
 emp, title, occ, ind, city = Pool(), Pool(), Pool(), Pool(), Pool()
+IND_EN = {}
 city_ll = {}
 vac = {"s": [], "c": [], "e": [], "t": [], "o": [], "i": []}
 for r in am_vac.itertuples():
@@ -144,8 +145,10 @@ for r in am_vac.itertuples():
     vac["t"].append(title(tidy_title(r.puesto)))
     vac["o"].append(occ(r.sinco_unit_group_description))
     code = str(r.naics_2025_code)
-    vac["i"].append(ind("Sin clasificar" if code not in SCIAN_ES else
-                        SCIAN_ES[code] + ("" if code == "NOT_MFG" else f" ({code})")))
+    lab = "Sin clasificar" if code not in SCIAN_ES else SCIAN_ES[code] + ("" if code == "NOT_MFG" else f" ({code})")
+    vac["i"].append(ind(lab))
+    IND_EN[lab] = ("Unclassified" if code not in SCIAN_ES else "Not manufacturing" if code == "NOT_MFG"
+                   else f"{r.naics_2025_category.replace(' Manufacturing', '')} ({code})")
 city_state = {}
 for s, c in zip(vac["s"], vac["c"]):
     city_state.setdefault(c, s)
@@ -212,6 +215,7 @@ docs = {"s": [], "p": [], "d": [], "a": [], "o": []}
 syl_total_by_state = [0] * len(STATES)
 syl_total_offered = [0] * len(STATES)
 DOC = {}
+course_en, campus_en, doc_deg_en = defaultdict(Counter), {}, []
 for r in subj.itertuples():
     si = state_idx(r.state)
     assert si >= 0, r.state
@@ -229,6 +233,9 @@ for r in subj.itertuples():
     docs["p"].append(ci)
     docs["d"].append([degree(d) for d in degrees(r.carrera, r.degree)])
     docs["a"].append(course(r.asignatura if pd.notna(r.asignatura) else r.subject))
+    course_en[docs["a"][-1]][r.subject] += 1
+    campus_en.setdefault(ci, r.campus)
+    doc_deg_en.append(r.degree)
     docs["o"].append(offered if offered != [si] else 0)
 
 # merge spelling variants of the same degree ("Ingeniería en Electrónica" = "Ingeniería Electrónica")
@@ -249,8 +256,35 @@ for d, name in enumerate(degree.items):
 docs["d"] = [sorted({remap[d] for d in ds}) for ds in docs["d"]]
 degree = canon
 
+# English degree names: the English field of syllabi that belong to exactly one degree
+deg_en = defaultdict(Counter)
+for ds, raw in zip(docs["d"], doc_deg_en):
+    if len(ds) == 1 and isinstance(raw, str) and "," not in raw:
+        deg_en[ds[0]][raw.strip().rstrip(".")] += 1
+DEG_FIXED = {"Tronco común (todas las carreras)": "Common core (all degrees)", "Sin especificar": "Unspecified",
+             # degrees whose syllabi never carry a single English degree name
+             "Ingeniería Química": "Chemical Engineering", "Ingeniería en Nanotecnología": "Nanotechnology Engineering",
+             "Ingeniería Aeronáutica": "Aeronautical Engineering", "Ingeniería en Materiales": "Materials Engineering",
+             "Ingeniería en Industrias Alimentarias": "Food Industry Engineering", "Ingeniería Petrolera": "Petroleum Engineering",
+             "Ingeniería en Geociencias": "Geosciences Engineering", "Ingeniería en Administración": "Administration Engineering",
+             "Ingeniería en Logística": "Logistics Engineering", "Ingeniería Ferroviaria (Programas nuevos)": "Railway Engineering (new programmes)",
+             "Ingeniería en Animación Digital y Efectos Visuales": "Digital Animation and Visual Effects Engineering",
+             "Fisiología": "Physiology", "Anatomía y primeros auxilios": "Anatomy and First Aid",
+             "Ingeniería Informática": "Informatics Engineering", "Licenciatura en Administración": "Bachelor in Administration",
+             "Ingeniería Forestal": "Forestry Engineering", "Licenciatura en Biología": "Bachelor in Biology",
+             "Ingenierías: Eléctrica": "Electrical Engineering", "Ingeniería Energía Renovables": "Renewable Energy Engineering",
+             "Electrónica para Supervisión": "Electronics for Supervision", "Control y Protección": "Control and Protection",
+             "Artes de Pesca Menores": "Small-scale Fishing Gear", "Administración y Contabilidad": "Administration and Accounting",
+             "Inteligencia Artificial Aplicada.": "Applied Artificial Intelligence", "Ingeniero en Gestión Empresarial": "Business Management Engineering",
+             "Ingenierías (Electromecánica": "Electromechanical Engineering", "Ingeniería Ambiental y afines)": "Environmental Engineering and related",
+             "Ingeniería Industrial (Especialidad en logística": "Industrial Engineering (Logistics specialty)",
+             "Ingeniería calidad y manufactura)": "Quality and Manufacturing Engineering", "Ciencia": "Science",
+             "Ingeniería de calidad y productividad /": "Quality and Productivity Engineering", "Ingeniería en": "Engineering (unspecified)",
+             "Ingeniería en Innovación Agrícola": "Sustainable Agricultural Innovation Engineering"}
+degrees_en = [DEG_FIXED.get(nm) or (deg_en[i].most_common(1)[0][0] if deg_en[i] else nm) for i, nm in enumerate(degree.items)]
+
 items = pd.read_csv(FD / "syllabus_AM_skill_items.csv",
-                    usecols=["campus", "source_file", "degree", "subject", "concept_id", "item_es", "item_id"])
+                    usecols=["campus", "source_file", "degree", "subject", "concept_id", "item_es", "skill_text", "item_id"])
 items["doc"] = [DOC.get(k, -1) for k in zip(items.campus, items.source_file, items.degree, items.subject)]
 assert (items.doc >= 0).all(), "syllabus item without its syllabus row"
 syl_links = defaultdict(set)
@@ -296,6 +330,15 @@ for p, c in zip(hier.parent_concept_id, hier.child_concept_id):
         children[CIDX[p]].append(CIDX[c])
         parents[CIDX[c]].append(CIDX[p])
 
+# ── English labels ────────────────────────────────────────────────────────────
+v2 = pd.read_csv(ROOT / "extracted_skills" / "AM_taxonomy_v2" / "output" / "AM_taxonomy_v2.csv",
+                 usecols=["hypernym_es", "hypernym_en"]).dropna().drop_duplicates("hypernym_es")
+FAM_EN = dict(zip(v2.hypernym_es, v2.hypernym_en))
+COMP_EN = dict(zip(tax.competencia_es, tax.competency_en))
+OCC_EN = json.loads((HERE / "build" / "occupations_en.json").read_text(encoding="utf-8"))
+miss = [f for f in fam.items if f not in FAM_EN] + [o for o in occ.items if o and o not in OCC_EN]
+print("labels without English:", len(miss), miss[:5])
+
 # ── write ─────────────────────────────────────────────────────────────────────
 n = len(CIDX)
 data = {
@@ -322,6 +365,15 @@ data = {
     "similar": similar,
     "parents": [parents.get(i, []) for i in range(n)],
     "children": [children.get(i, []) for i in range(n)],
+    "en": {  # English labels, index-aligned with the Spanish lists above (Spanish is kept where none exists)
+        "families": [FAM_EN.get(f, f) for f in fam.items],
+        "competencies": [COMP_EN.get(c, c) for c in comp.items],
+        "occupations": [OCC_EN.get(o) or o for o in occ.items],
+        "industries": [IND_EN.get(i, i) for i in ind.items],
+        "degrees": degrees_en,
+        "courses": [course_en[i].most_common(1)[0][0] if course_en[i] else c for i, c in enumerate(course.items)],
+        "campuses": [campus_en.get(i, c) for i, c in enumerate(campus.items)],
+    },
 }
 
 
@@ -335,16 +387,19 @@ def write_js(name, var, obj):
 write_js("data.js", "AM_DATA", data)
 
 # examples: the most frequent phrasings per concept
-ex_j, ex_s = defaultdict(Counter), defaultdict(Counter)
+ex_j, ex_s, ex_se = defaultdict(Counter), defaultdict(Counter), defaultdict(Counter)
 for c, t in zip(ment.concept_id, ment.raw_skill_text):
     if isinstance(t, str):
         ex_j[CIDX[c]][t.strip()] += 1
-for c, t in zip(items.concept_id, items.item_es):
+for c, t, te in zip(items.concept_id, items.item_es, items.skill_text):
     if isinstance(t, str):
         ex_s[CIDX[c]][t.strip()] += 1
+    if isinstance(te, str):
+        ex_se[CIDX[c]][te.strip()] += 1
 write_js("examples.js", "AM_EXAMPLES", {
     "j": [[t for t, _ in ex_j[i].most_common(3)] for i in range(n)],
     "s": [[t for t, _ in ex_s[i].most_common(3)] for i in range(n)],
+    "s_en": [[t for t, _ in ex_se[i].most_common(3)] for i in range(n)],
 })
 
 

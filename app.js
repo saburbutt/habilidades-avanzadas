@@ -1,13 +1,12 @@
 /* Atlas de habilidades de manufactura avanzada — static dashboard (no build step, no server).
-   Data: data/data.js (window.AM_DATA), data/geo.js (window.AM_GEO), data/examples.js (lazy). */
+   Data: data/data.js (window.AM_DATA), data/geo.js (window.AM_GEO), data/examples.js (lazy). Text: i18n.js. */
 (() => {
   "use strict";
-  const D = window.AM_DATA, G = window.AM_GEO;
+  const D = window.AM_DATA, G = window.AM_GEO, I = window.I18N, X = I.X;
   const C = D.concepts, NC = C.id.length, NS = D.states.length;
   const NV = D.vac.s.length, ND = D.docs.s.length;
   const nf = new Intl.NumberFormat("es-MX");
   const fmt = v => nf.format(Math.round(v));
-  const pctf = (v, dig = 1) => (v * 100).toLocaleString("es-MX", { maximumFractionDigits: dig, minimumFractionDigits: v > 0 && v < 0.001 ? 2 : 0 }) + " %";
   const $ = s => document.querySelector(s);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -16,7 +15,9 @@
   const SHORT = { "Ciudad de México": "CDMX", "Estado de México": "Edomex", "Baja California Sur": "BCS",
     "Baja California": "BC", "San Luis Potosí": "SLP", "Quintana Roo": "Q. Roo", "Aguascalientes": "Ags." };
   const short = s => SHORT[s] || s;
-  const plural = (n, one, many, pre = "en ") => n ? `${pre}${fmt(n)} ${n === 1 ? one : many}` : "";
+  const REGION_EN = { "Norte": "North", "Centro-Occidente": "Centre-West", "Centro": "Centre", "Sur-Sureste": "South-Southeast" };
+  const region = s => X(D.region[s], REGION_EN[D.region[s]] || D.region[s]);
+  const count = (n, es1, esN, en1, enN) => `${fmt(n)} ${n === 1 ? X(es1, en1) : X(esN, enN)}`;
 
   // ── precomputed indexes ─────────────────────────────────────────────────────
   const nVac = D.jobLinks.map(a => a.length), nSyl = D.sylLinks.map(a => a.length);
@@ -42,10 +43,10 @@
     return k;
   }
 
-  // accent-insensitive text, kept index-aligned with the original where possible
+  // accent-insensitive text
   const strip = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const nEs = C.es.map(strip), nEn = C.en.map(strip), nAl = C.alias.map(strip);
-  const nFam = D.families.map(strip);
+  const nFam = D.families.map((f, i) => strip(f + " | " + ((D.en && D.en.families[i]) || "")));
   const popular = d3.range(NC).sort((a, b) => (nVac[b] + 3 * nSyl[b]) - (nVac[a] + 3 * nSyl[a])).slice(0, 8);
 
   // ── state ───────────────────────────────────────────────────────────────────
@@ -58,11 +59,9 @@
   const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
   const RAMP = {
     light: { d: ["#fbd9c6", "#f7b993", "#f19563", "#eb6834", "#c9501f", "#9c3c14", "#6e2a0d"],
-             s: ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"],
-             bi: [[null, "#f7c6a9", "#eb6834"], ["#b8d2f3", "#c9b2c2", "#c4664f"], ["#2a78d6", "#5f6fb4", "#4b3a78"]] },
+             s: ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"] },
     dark: { d: ["#4a2414", "#7a3618", "#a8461c", "#d95926", "#ec7c4c", "#f4a37c", "#f9c9ae"],
-            s: ["#14294a", "#1c3f72", "#24589d", "#3987e5", "#5f9fe9", "#8cbaf0", "#b9d5f6"],
-            bi: [[null, "#7a3618", "#ec7c4c"], ["#1c3f72", "#4d3d58", "#b0614a"], ["#5f9fe9", "#7d86cf", "#c3a6ee"]] },
+            s: ["#14294a", "#1c3f72", "#24589d", "#3987e5", "#5f9fe9", "#8cbaf0", "#b9d5f6"] },
   };
   const ramp = () => RAMP[isDark() ? "dark" : "light"];
 
@@ -99,6 +98,7 @@
   }
   const inScopeVac = (r, f = S.focus) => (f < 0 ? r.vacs : r.vacs.filter(v => D.vac.s[v] === f));
   const inScopeDoc = (r, f = S.focus) => (f < 0 ? r.docs : r.docs.filter(d => (S.offered ? docOffer(d).includes(f) : D.docs.s[d] === f)));
+  const selName = x => (x.t === "c" ? I.concept(x.i) : I.family(x.i));
 
   // ── search ─────────────────────────────────────────────────────────────────
   const q = $("#q"), sug = $("#suggest");
@@ -113,14 +113,15 @@
     const nq = strip(raw.trim());
     if (!nq) return { concepts: popular, families: [], nq };
     const toks = nq.split(/\s+/);
+    const en = I.lang === "en";
     const out = [];
     for (let i = 0; i < NC; i++) {
       const hay = nEs[i] + " | " + nEn[i] + " | " + nAl[i];
       if (!toks.every(t => hay.includes(t))) continue;
-      const es = nEs[i], en = nEn[i];
-      let sc = es === nq ? 1000 : es.startsWith(nq) ? 600 : (" " + es).includes(" " + nq) ? 420 : en.startsWith(nq) ? 380
-        : es.includes(nq) ? 260 : en.includes(nq) ? 200 : 120;
-      sc += Math.log1p(nVac[i] + 3 * nSyl[i]) * 22 - es.length * 0.4;
+      const a = en ? nEn[i] : nEs[i], b = en ? nEs[i] : nEn[i];   // the shown language ranks first
+      let sc = a === nq ? 1000 : a.startsWith(nq) ? 600 : (" " + a).includes(" " + nq) ? 420 : b.startsWith(nq) ? 380
+        : a.includes(nq) ? 260 : b.includes(nq) ? 200 : 120;
+      sc += Math.log1p(nVac[i] + 3 * nSyl[i]) * 22 - a.length * 0.4;
       out.push([sc, i]);
     }
     out.sort((a, b) => b[0] - a[0]);
@@ -130,31 +131,33 @@
   }
   const isSel = (t, i) => S.sel.some(x => x.t === t && x.i === i);
   function counts(v, d) {
-    return `<div class="counts"><span title="vacantes"><i class="sw d"></i>${fmt(v)}</span><span title="programas de asignatura"><i class="sw s"></i>${fmt(d)}</span></div>`;
+    return `<div class="counts"><span title="${X("vacantes", "job postings")}"><i class="sw d"></i>${fmt(v)}</span><span title="${X("programas de asignatura", "course syllabi")}"><i class="sw s"></i>${fmt(d)}</span></div>`;
   }
   function renderSuggest() {
     const r = search(q.value);
     sugItems = [];
     let h = "";
     if (r.concepts.length) {
-      h += `<div class="sg-head">${r.nq ? "Habilidades" : "Más frecuentes"} <span style="float:right">vacantes · programas</span></div>`;
+      h += `<div class="sg-head">${r.nq ? X("Habilidades", "Skills") : X("Más frecuentes", "Most frequent")} <span style="float:right">${X("vacantes · programas", "postings · syllabi")}</span></div>`;
       r.concepts.forEach(i => {
         const k = sugItems.push({ t: "c", i }) - 1;
+        const other = I.lang === "en" ? C.es[i] : C.en[i];
         h += `<div class="sg${isSel("c", i) ? " added" : ""}" role="option" data-k="${k}" id="sg${k}">
-          <div class="nm">${hl(C.es[i], r.nq)}</div>${counts(nVac[i], nSyl[i])}
-          <div class="meta">${esc(D.families[C.fam[i]])}${C.en[i] && strip(C.en[i]) !== nEs[i] ? " · " + esc(C.en[i]) : ""}</div></div>`;
+          <div class="nm">${hl(I.concept(i), r.nq)}</div>${counts(nVac[i], nSyl[i])}
+          <div class="meta">${esc(I.family(C.fam[i]))}${other && strip(other) !== strip(I.concept(i)) ? " · " + esc(other) : ""}</div></div>`;
       });
     }
     if (r.families.length) {
-      h += `<div class="sg-head">Familias completas</div>`;
+      h += `<div class="sg-head">${X("Familias completas", "Whole families")}</div>`;
       r.families.forEach(f => {
         const k = sugItems.push({ t: "f", i: f }) - 1;
         h += `<div class="sg${isSel("f", f) ? " added" : ""}" role="option" data-k="${k}" id="sg${k}">
-          <div class="nm">${hl(D.families[f], r.nq)}</div>${counts(famVac[f], famSyl[f])}
-          <div class="meta">Familia · ${fmt(famMembers[f].length)} habilidades</div></div>`;
+          <div class="nm">${hl(I.family(f), r.nq)}</div>${counts(famVac[f], famSyl[f])}
+          <div class="meta">${X("Familia", "Family")} · ${count(famMembers[f].length, "habilidad", "habilidades", "skill", "skills")}</div></div>`;
       });
     }
-    if (!sugItems.length) h = `<div class="sg-empty">Sin coincidencias para “${esc(q.value)}”. Prueba con otra palabra o en inglés.</div>`;
+    if (!sugItems.length) h = `<div class="sg-empty">${X(`Sin coincidencias para “${esc(q.value)}”. Prueba con otra palabra o en inglés.`,
+      `No matches for “${esc(q.value)}”. Try another word, or Spanish.`)}</div>`;
     sug.innerHTML = h;
     active = sugItems.length ? 0 : -1;
     markActive();
@@ -194,9 +197,9 @@
 
   function renderChips() {
     $("#chips").innerHTML = S.sel.map(x => {
-      const name = x.t === "c" ? C.es[x.i] : D.families[x.i];
-      return `<span class="chip${x.t === "f" ? " fam" : ""}">${x.t === "f" ? "<small>Familia</small> " : ""}${esc(name)}
-        <button aria-label="Quitar ${esc(name)}" data-t="${x.t}" data-i="${x.i}">×</button></span>`;
+      const name = selName(x);
+      return `<span class="chip${x.t === "f" ? " fam" : ""}">${x.t === "f" ? `<small>${X("Familia", "Family")}</small> ` : ""}${esc(name)}
+        <button aria-label="${X("Quitar", "Remove")} ${esc(name)}" data-t="${x.t}" data-i="${x.i}">×</button></span>`;
     }).join("");
     $("#clearBtn").hidden = S.sel.length < 2;
     renderRelated();
@@ -220,9 +223,9 @@
     const par = pick(cs.map(c => D.parents[c]), 6, true);
     const chi = pick(cs.map(c => D.children[c]), 10, true);
     const row = (label, arr) => arr.length ? `<div class="rel-row"><span>${label}</span><div class="rel-scroll">${arr.map(c =>
-      `<button class="rchip" data-i="${c}" title="${esc(D.families[C.fam[c]])} — ${fmt(nVac[c])} vacantes · ${fmt(nSyl[c])} programas">+ ${esc(C.es[c])} <b>${fmt(nVac[c])} · ${fmt(nSyl[c])}</b></button>`).join("")}</div></div>` : "";
-    el.innerHTML = row("Similares", sim) + row("Más amplias", par) + row("Más específicas", chi) +
-      `<div class="rel-row"><span></span><span class="hint">Números: vacantes · programas. Clic para agregar a la búsqueda.</span></div>`;
+      `<button class="rchip" data-i="${c}" title="${esc(I.family(C.fam[c]))} — ${fmt(nVac[c])} ${X("vacantes", "postings")} · ${fmt(nSyl[c])} ${X("programas", "syllabi")}">+ ${esc(I.concept(c))} <b>${fmt(nVac[c])} · ${fmt(nSyl[c])}</b></button>`).join("")}</div></div>` : "";
+    el.innerHTML = row(X("Similares", "Similar"), sim) + row(X("Más amplias", "Broader"), par) + row(X("Más específicas", "Narrower"), chi) +
+      `<div class="rel-row"><span></span><span class="hint">${X("Números: vacantes · programas. Clic para agregar a la búsqueda.", "Numbers: postings · syllabi. Click to add to the search.")}</span></div>`;
     el.hidden = !el.innerHTML;
   }
   $("#related").addEventListener("click", e => { const b = e.target.closest(".rchip"); if (b) add({ t: "c", i: +b.dataset.i }); });
@@ -259,14 +262,6 @@
   const gLabels = svg.append("g");
   let lastStates = null;
 
-  function fillFor(st, mode, scaleD, scaleS, cls) {
-    const R = ramp(), zero = css("--zero"), nod = css("--nodata");
-    if (mode === "demand") return st.v ? scaleD(val(st, "v")) : zero;
-    if (mode === "supply") return st.nodata ? nod : st.d ? scaleS(val(st, "d")) : zero;
-    const c = R.bi[cls.s(st)][cls.d(st)];
-    return c || zero;
-  }
-  const val = (st, k) => st[k];
   function seqScale(rampArr, max) {
     const interp = d3.interpolateRgbBasis(rampArr);
     return d3.scaleSequentialSqrt(t => interp(0.04 + 0.96 * t)).domain([0, max || 1]);
@@ -275,21 +270,19 @@
   function drawMap(animate) {
     const r = result(), states = byState(r);
     lastStates = states;
-    const maxV = d3.max(states, s => val(s, "v")), maxD = d3.max(states, s => (s.nodata ? 0 : val(s, "d")));
+    const maxV = d3.max(states, s => s.v), maxD = d3.max(states, s => (s.nodata ? 0 : s.d));
     const sD = seqScale(ramp().d, maxV), sS = seqScale(ramp().s, maxD);
-    const medV = d3.median(states.filter(s => s.v), s => val(s, "v")) || 0;
-    const medD = d3.median(states.filter(s => s.d && !s.nodata), s => val(s, "d")) || 0;
-    const cls = { d: s => (!s.v ? 0 : val(s, "v") > medV ? 2 : 1), s: s => (!s.d || s.nodata ? 0 : val(s, "d") > medD ? 2 : 1) };
-    const byS = states;
-    const tr = statePaths.transition().duration(T(animate ? 650 : 250)).delay(d => (animate ? T(d.x / W * 520) : 0)).ease(d3.easeCubicOut);
-    tr.attr("fill", d => fillFor(byS[d.s], S.mode, sD, sS, cls));
-    nodataPaths.transition().duration(T(300)).attr("opacity", d => (byS[d.s].nodata ? (S.mode === "supply" ? 1 : S.mode === "both" ? 0.55 : 0) : 0));
+    const zero = css("--zero"), nod = css("--nodata");
+    const fill = st => (S.mode === "demand" ? (st.v ? sD(st.v) : zero) : st.nodata ? nod : st.d ? sS(st.d) : zero);
+    statePaths.transition().duration(T(animate ? 650 : 250)).delay(d => (animate ? T(d.x / W * 520) : 0)).ease(d3.easeCubicOut)
+      .attr("fill", d => fill(states[d.s]));
+    nodataPaths.transition().duration(T(300)).attr("opacity", d => (states[d.s].nodata && S.mode === "supply" ? 1 : 0));
     gOutline.selectAll("path").data(S.focus >= 0 ? feats.filter(f => f.s === S.focus) : [], d => d.s)
       .join(en => en.append("path").attr("class", "focus-outline").attr("d", d => path(d.f)).attr("opacity", 0)
         .call(e => e.transition().duration(T(250)).attr("opacity", 1)));
     drawDots(r, animate);
     drawLabels(states);
-    drawLegend(maxV, maxD, sD, sS, medV, medD);
+    drawLegend(S.mode === "demand" ? sD : sS, S.mode === "demand" ? maxV : maxD);
   }
 
   function dotData(r) {
@@ -298,12 +291,9 @@
       r.vacs.forEach(v => { const c = D.vac.c[v]; if (D.cityLL[c]) m.set(c, (m.get(c) || 0) + 1); });
       return [...m].map(([c, n]) => ({ id: "c" + c, k: "d", n, ll: D.cityLL[c], name: D.cities[c], st: D.cityState[c] }));
     }
-    if (S.mode === "supply") {
-      const m = new Map();
-      r.docs.forEach(d => { const p = D.docs.p[d]; if (D.campusLL[p]) m.set(p, (m.get(p) || 0) + 1); });
-      return [...m].map(([p, n]) => ({ id: "p" + p, k: "s", n, ll: D.campusLL[p], name: D.campuses[p], st: D.campusState[p] }));
-    }
-    return [];
+    const m = new Map();
+    r.docs.forEach(d => { const p = D.docs.p[d]; if (D.campusLL[p]) m.set(p, (m.get(p) || 0) + 1); });
+    return [...m].map(([p, n]) => ({ id: "p" + p, k: "s", n, ll: D.campusLL[p], p, st: D.campusState[p] }));
   }
   function drawDots(r, animate) {
     const data = dotData(r).sort((a, b) => b.n - a.n);
@@ -332,11 +322,10 @@
   }
   function drawLabels(states) {
     const k = S.mode === "supply" ? "d" : "v";
-    const top = S.mode === "both" ? [] : states.filter(s => s[k] && !(k === "d" && s.nodata))
-      .sort((a, b) => val(b, k) - val(a, k)).slice(0, 3);
+    const top = states.filter(s => s[k] && !(k === "d" && s.nodata)).sort((a, b) => b[k] - a[k]).slice(0, 3);
     const data = top.map(s => {
       const f = feats.find(f => f.s === s.s);
-      return { s: s.s, f, txt: `${short(s.name)} · ${fmt(val(s, k))}`, x: f.c[0], y: f.c[1] - 12 };
+      return { s: s.s, f, txt: `${short(s.name)} · ${fmt(s[k])}`, x: f.c[0], y: f.c[1] - 12 };
     });
     data.forEach((d, i) => {  // greedy de-overlap: push a label down/up until it clears earlier ones
       const w = d.txt.length * 6.2;
@@ -354,27 +343,14 @@
       ex => ex.remove());
   }
 
-  function drawLegend(maxV, maxD, sD, sS, medV, medD) {
-    const el = $("#legend");
-    const nodataKey = `<span><i class="nodata"></i>Sin programas recopilados</span>`;
-    const tickF = v => fmt(v);
-    if (S.mode === "both") {
-      const R = ramp().bi, z = css("--zero");
-      let cells = "";
-      for (let s = 2; s >= 0; s--) for (let d = 0; d < 3; d++) cells += `<i style="background:${R[s][d] || z}"></i>`;
-      el.innerHTML = `<span class="ttl">Demanda × oferta</span><div class="bivar"><span class="ax-y">Oferta →</span>
-        <div class="cells">${cells}</div><span class="ax-x">Demanda →</span></div>
-        <div class="keys" style="margin-top:4px"><span>sin · baja · alta</span>${nodataKey}</div>`;
-      return;
-    }
-    const sc = S.mode === "demand" ? sD : sS, max = S.mode === "demand" ? maxV : maxD;
+  function drawLegend(sc, max) {
+    const dem = S.mode === "demand";
     const stops = d3.range(0, 1.0001, 0.1).map(t => sc(t * t * max)).join(",");
-    const ttl = S.mode === "demand"
-      ? "Vacantes que la piden" : "Programas de asignatura";
-    el.innerHTML = `<span class="ttl">${ttl}</span><div class="bar" style="background:linear-gradient(90deg,${stops})"></div>
-      <div class="ticks"><span>${tickF(0)}</span><span>${tickF(max / 4)}</span><span>${tickF(max)}</span></div>
-      <div class="keys"><span><i class="zero"></i>Ninguna</span>${S.mode === "supply" ? nodataKey : ""}
-      <span><svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="${css(S.mode === "demand" ? "--d" : "--s")}"/></svg>${S.mode === "demand" ? "Ciudad" : "Plantel"}</span></div>`;
+    $("#legend").innerHTML = `<span class="ttl">${dem ? X("Vacantes que la piden", "Postings that ask for it") : X("Programas de asignatura", "Course syllabi")}</span>
+      <div class="bar" style="background:linear-gradient(90deg,${stops})"></div>
+      <div class="ticks"><span>${fmt(0)}</span><span>${fmt(max / 4)}</span><span>${fmt(max)}</span></div>
+      <div class="keys"><span><i class="zero"></i>${X("Ninguna", "None")}</span>${dem ? "" : `<span><i class="nodata"></i>${X("Sin programas recopilados", "No syllabi collected")}</span>`}
+      <span><svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="${css(dem ? "--d" : "--s")}"/></svg>${dem ? X("Ciudad", "City") : X("Plantel", "Campus")}</span></div>`;
   }
 
   // ── tooltip ───────────────────────────────────────────────────────────────
@@ -391,15 +367,16 @@
   function stateTip(s) {
     const st = lastStates[s];
     return `<b>${esc(st.name)}</b>
-      <div class="r"><span><i class="sw d"></i>Vacantes</span><span>${fmt(st.v)}</span></div>
-      <div class="r" style="margin-top:6px"><span><i class="sw s"></i>Programas de asignatura</span><span>${st.nodata ? "—" : fmt(st.d)}</span></div>
-      ${st.nodata ? `<div class="muted">Sin programas recopilados en este estado</div>` : ""}
-      <div class="muted" style="margin-top:6px">${S.focus === s ? "Clic para volver a todo México" : "Clic para ver el detalle"}</div>`;
+      <div class="r"><span><i class="sw d"></i>${X("Vacantes", "Job postings")}</span><span>${fmt(st.v)}</span></div>
+      <div class="r" style="margin-top:6px"><span><i class="sw s"></i>${X("Programas de asignatura", "Course syllabi")}</span><span>${st.nodata ? "—" : fmt(st.d)}</span></div>
+      ${st.nodata ? `<div class="muted">${X("Sin programas recopilados en este estado", "No syllabi collected in this state")}</div>` : ""}
+      <div class="muted" style="margin-top:6px">${S.focus === s ? X("Clic para volver a todo México", "Click to go back to all of Mexico") : X("Clic para ver el detalle", "Click for details")}</div>`;
   }
   function dotTip(d) {
     const st = d.st != null ? D.states[d.st] : "";
-    return `<b>${esc(d.name)}</b><div class="muted">${esc(st)}</div>
-      <div class="r" style="margin-top:4px"><span><i class="sw ${d.k}"></i>${d.k === "d" ? "Vacantes" : "Programas de asignatura"}</span><span>${fmt(d.n)}</span></div>`;
+    const name = d.k === "d" ? d.name : I.campus(d.p);
+    return `<b>${esc(name)}</b><div class="muted">${esc(st)}</div>
+      <div class="r" style="margin-top:4px"><span><i class="sw ${d.k}"></i>${d.k === "d" ? X("Vacantes", "Job postings") : X("Programas de asignatura", "Course syllabi")}</span><span>${fmt(d.n)}</span></div>`;
   }
 
   // ── panel ─────────────────────────────────────────────────────────────────
@@ -414,26 +391,28 @@
     return `<div class="blist ${cls}"><h4>${title}<small>${unit}</small></h4>${shown.map(([k, n], i) => `<div class="brow">
       <span class="t" title="${esc(labelFn(k))}">${esc(labelFn(k))}</span><span class="n">${fmt(n)}</span>
       <div class="track"><div class="fill" style="width:${(n / max) * 100}%;animation-delay:${i * 30}ms"></div></div></div>`).join("")}
-      ${rows.length > 6 ? `<button class="more" data-x="${id}">${open ? "Ver menos" : "Ver más"}</button>` : ""}</div>`;
+      ${rows.length > 6 ? `<button class="more" data-x="${id}">${open ? X("Ver menos", "Show less") : X("Ver más", "Show more")}</button>` : ""}</div>`;
   }
   let kpiPrev = {};
   function renderPanel() {
     const r = result();
     const vs = inScopeVac(r), ds = inScopeDoc(r);
     const f = S.focus;
-    $("#scopeEyebrow").textContent = f < 0 ? "Ámbito · todo el país" : "Ámbito · estado (" + (D.region[f] || "") + ")";
-    $("#scopeName").textContent = f < 0 ? "México" : D.states[f];
+    $("#scopeEyebrow").textContent = f < 0 ? X("Ámbito · todo el país", "Scope · whole country") : `${X("Ámbito · estado", "Scope · state")} (${region(f)})`;
+    $("#scopeName").textContent = f < 0 ? I.mexico() : D.states[f];
     $("#resetState").hidden = f < 0;
-    const vt = f < 0 ? D.meta.n_vacancies_total : D.jobsTotal[f];
     const dt = f < 0 ? D.meta.n_syllabi_total : sylTot()[f];
     const emps = new Set(vs.map(v => D.vac.e[v])).size;
     const camps = new Set(ds.map(d => D.docs.p[d])).size;
     const degs = new Set(ds.flatMap(d => D.docs.d[d])).size;
+    const nCities = new Set(vs.map(v => D.vac.c[v])).size, nCourses = new Set(ds.map(d => D.docs.a[d])).size;
     const K = [
-      { k: "v", c: "d", v: vs.length, l: "Vacantes que la piden", x: plural(new Set(vs.map(v => D.vac.c[v])).size, "ciudad", "ciudades") },
-      { k: "e", c: "d", v: emps, l: "Empleadores", x: "" },
-      { k: "d", c: "s", v: ds.length, l: "Programas de asignatura", x: dt ? plural(new Set(ds.map(d => D.docs.a[d])).size, "asignatura", "asignaturas distintas") : "Sin programas recopilados" },
-      { k: "p", c: "s", v: camps, l: "Planteles · carreras", x: plural(degs, "carrera", "carreras", "") },
+      { k: "v", c: "d", v: vs.length, l: X("Vacantes que la piden", "Postings that ask for it"),
+        x: nCities ? X("en ", "in ") + count(nCities, "ciudad", "ciudades", "city", "cities") : "" },
+      { k: "e", c: "d", v: emps, l: X("Empleadores", "Employers"), x: "" },
+      { k: "d", c: "s", v: ds.length, l: X("Programas de asignatura", "Course syllabi"),
+        x: !dt ? X("Sin programas recopilados", "No syllabi collected") : nCourses ? X("en ", "in ") + count(nCourses, "asignatura", "asignaturas distintas", "course", "distinct courses") : "" },
+      { k: "p", c: "s", v: camps, l: X("Planteles · carreras", "Campuses · degrees"), x: degs ? count(degs, "carrera", "carreras", "degree", "degrees") : "" },
     ];
     $("#kpis").innerHTML = K.map(o => `<div class="kpi ${o.c}"><div class="v" data-k="${o.k}">${fmt(kpiPrev[o.k] ?? o.v)}</div><div class="l">${o.l}</div><div class="x">${o.x}</div></div>`).join("");
     K.forEach(o => {
@@ -443,25 +422,27 @@
       kpiPrev[o.k] = o.v;
     });
     document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === S.tab));
+    const pu = X("vacantes", "postings"), su = X("programas", "syllabi");
     let h = "";
     if (S.tab === "demand") {
-      if (!vs.length) h = `<p class="empty">Ninguna vacante ${f < 0 ? "" : "de este estado "}menciona la selección.</p>`;
+      if (!vs.length) h = `<p class="empty">${f < 0 ? X("Ninguna vacante menciona la selección.", "No posting mentions the selection.") : X("Ninguna vacante de este estado menciona la selección.", "No posting in this state mentions the selection.")}</p>`;
       else {
-        h += blist("occ", "Ocupaciones (SINCO)", "vacantes", topCounts(vs, v => D.vac.o[v], 15), "d", k => D.occupations[k]);
-        h += blist("tit", "Puestos más frecuentes", "vacantes", topCounts(vs, v => D.vac.t[v], 15), "d", k => D.titles[k]);
-        h += blist("ind", "Industria (SCIAN)", "vacantes", topCounts(vs, v => D.vac.i[v], 15), "d", k => D.industries[k]);
-        h += blist("emp", "Empleadores", "vacantes", topCounts(vs, v => D.vac.e[v], 15), "d", k => D.employers[k]);
-        h += blist("cty", "Ciudades", "vacantes", topCounts(vs, v => D.vac.c[v], 15), "d",
-          k => (D.cities[k] || "Sin ciudad") + (f < 0 && D.cityState[k] != null ? " · " + short(D.states[D.cityState[k]]) : ""));
+        h += blist("occ", X("Ocupaciones (SINCO)", "Occupations (SINCO)"), pu, topCounts(vs, v => D.vac.o[v], 15), "d", k => I.occ(k));
+        h += blist("tit", X("Puestos más frecuentes", "Most frequent job titles"), pu, topCounts(vs, v => D.vac.t[v], 15), "d", k => D.titles[k]);
+        h += blist("ind", X("Industria (SCIAN)", "Industry (NAICS)"), pu, topCounts(vs, v => D.vac.i[v], 15), "d", k => I.ind(k));
+        h += blist("emp", X("Empleadores", "Employers"), pu, topCounts(vs, v => D.vac.e[v], 15), "d", k => D.employers[k]);
+        h += blist("cty", X("Ciudades", "Cities"), pu, topCounts(vs, v => D.vac.c[v], 15), "d",
+          k => (D.cities[k] || X("Sin ciudad", "No city")) + (f < 0 && D.cityState[k] != null ? " · " + short(D.states[D.cityState[k]]) : ""));
       }
     } else {
-      if (dt === 0) h = `<p class="empty">No se recopilaron programas de estudio de planteles de este estado${S.offered ? "" : ". Activa la casilla bajo el mapa para contar los programas nacionales que también se publican aquí"}.</p>`;
-      else if (!ds.length) h = `<p class="empty">Ningún programa de asignatura ${f < 0 ? "" : "de este estado "}enseña la selección.</p>`;
+      if (dt === 0) h = `<p class="empty">${X("No se recopilaron programas de estudio de planteles de este estado", "No syllabi were collected from campuses in this state")}${S.offered ? "" :
+        X(". Activa la casilla bajo el mapa para contar los programas nacionales que también se publican aquí", ". Tick the box under the map to count national syllabi also published here")}.</p>`;
+      else if (!ds.length) h = `<p class="empty">${f < 0 ? X("Ningún programa de asignatura enseña la selección.", "No syllabus teaches the selection.") : X("Ningún programa de asignatura de este estado enseña la selección.", "No syllabus in this state teaches the selection.")}</p>`;
       else {
-        h += blist("deg", "Carreras", "programas", topCounts(ds, d => D.docs.d[d], 15), "s", k => D.degrees[k]);
-        h += blist("crs", "Asignaturas", "programas", topCounts(ds, d => D.docs.a[d], 15), "s", k => D.courses[k]);
-        h += blist("cmp", "Planteles", "programas", topCounts(ds, d => D.docs.p[d], 15), "s",
-          k => D.campuses[k] + (f < 0 || D.campusState[k] !== f ? " · " + short(D.states[D.campusState[k]]) : ""));
+        h += blist("deg", X("Carreras", "Degrees"), su, topCounts(ds, d => D.docs.d[d], 15), "s", k => I.degree(k));
+        h += blist("crs", X("Asignaturas", "Courses"), su, topCounts(ds, d => D.docs.a[d], 15), "s", k => I.course(k));
+        h += blist("cmp", X("Planteles", "Campuses"), su, topCounts(ds, d => D.docs.p[d], 15), "s",
+          k => I.campus(k) + (f < 0 || D.campusState[k] !== f ? " · " + short(D.states[D.campusState[k]]) : ""));
       }
     }
     $("#lists").innerHTML = h;
@@ -478,14 +459,13 @@
   function renderRank() {
     const st = lastStates;
     const key = sortKey || (S.mode === "supply" ? "d" : "v");
-    const rows = st.slice().sort((a, b) => (key === "name" ? a.name.localeCompare(b.name, "es")
-      : (b[key] - a[key]) || (b.v - a.v)));
+    const rows = st.slice().sort((a, b) => (key === "name" ? a.name.localeCompare(b.name, "es") : (b[key] - a[key]) || (b.v - a.v)));
     const mv = d3.max(st, s => s.v) || 1, md = d3.max(st, s => s.d) || 1;
     const th = (k, label) => `<th data-k="${k}" class="${key === k ? "sorted" : ""}">${label}</th>`;
-    $("#rank").innerHTML = `<thead><tr>${th("name", "Estado")}<th>Región</th>${th("v", "Vacantes")}${th("d", "Programas")}</tr></thead>
-      <tbody>${rows.map(s => `<tr data-s="${s.s}" class="${S.focus === s.s ? "focus" : ""}"><td>${esc(s.name)}</td><td class="rg">${esc(D.region[s.s])}</td>
+    $("#rank").innerHTML = `<thead><tr>${th("name", X("Estado", "State"))}<th>${X("Región", "Region")}</th>${th("v", X("Vacantes", "Postings"))}${th("d", X("Programas", "Syllabi"))}</tr></thead>
+      <tbody>${rows.map(s => `<tr data-s="${s.s}" class="${S.focus === s.s ? "focus" : ""}"><td>${esc(s.name)}</td><td class="rg">${esc(region(s.s))}</td>
         <td><div class="cellbar"><span class="n">${fmt(s.v)}</span><div class="track"><div class="fill d" style="width:${s.v / mv * 100}%"></div></div></div></td>
-        <td>${s.nodata ? `<span class="na">sin datos</span>` : `<div class="cellbar"><span class="n">${fmt(s.d)}</span><div class="track"><div class="fill s" style="width:${s.d / md * 100}%"></div></div></div>`}</td></tr>`).join("")}</tbody>`;
+        <td>${s.nodata ? `<span class="na">${X("sin datos", "no data")}</span>` : `<div class="cellbar"><span class="n">${fmt(s.d)}</span><div class="track"><div class="fill s" style="width:${s.d / md * 100}%"></div></div></div>`}</td></tr>`).join("")}</tbody>`;
   }
   $("#rank").addEventListener("click", e => {
     const h = e.target.closest("th[data-k]");
@@ -494,40 +474,39 @@
     if (tr) setFocus(S.focus === +tr.dataset.s ? -1 : +tr.dataset.s, true);
   });
 
-  // ── breakdown: selected skills in scope, and the most frequent skills in scope ──
+  // ── breakdown: selected skills in scope, and the skills that appear with them ──
   function renderBreakdown() {
-    const r = result(), f = S.focus, scope = f < 0 ? "México" : D.states[f];
+    const r = result(), f = S.focus, scope = f < 0 ? I.mexico() : D.states[f];
     const inV = v => f < 0 || D.vac.s[v] === f;
     const inD = d => f < 0 || (S.offered ? docOffer(d).includes(f) : D.docs.s[d] === f);
     let h = "";
     if (S.sel.length) {
-      $("#breakHint").textContent = "En " + scope;
-      h += `<table class="brk"><thead><tr><th>Habilidad</th><th style="text-align:right">Vacantes</th><th style="text-align:right">Programas</th><th></th></tr></thead><tbody>`;
+      $("#breakHint").textContent = X("En ", "In ") + scope;
+      h += `<table class="brk"><thead><tr><th>${X("Habilidad", "Skill")}</th><th style="text-align:right">${X("Vacantes", "Postings")}</th><th style="text-align:right">${X("Programas", "Syllabi")}</th><th></th></tr></thead><tbody>`;
       S.sel.forEach(x => {
         const ms = x.t === "c" ? [x.i] : famMembers[x.i];
         const mv = new Set(), md = new Set();
         ms.forEach(c => { D.jobLinks[c].forEach(v => inV(v) && mv.add(v)); D.sylLinks[c].forEach(d => inD(d) && md.add(d)); });
-        const name = x.t === "c" ? C.es[x.i] : D.families[x.i];
-        const sub = x.t === "c" ? D.families[C.fam[x.i]] : `Familia · ${fmt(ms.length)} habilidades`;
-        h += `<tr><td>${esc(name)}<div class="fm">${esc(sub)}</div></td><td class="n2">${fmt(mv.size)}</td><td class="n2">${fmt(md.size)}</td>
-          <td><button data-t="${x.t}" data-i="${x.i}" aria-label="Quitar">×</button></td></tr>`;
+        const sub = x.t === "c" ? I.family(C.fam[x.i]) : `${X("Familia", "Family")} · ${count(ms.length, "habilidad", "habilidades", "skill", "skills")}`;
+        h += `<tr><td>${esc(selName(x))}<div class="fm">${esc(sub)}</div></td><td class="n2">${fmt(mv.size)}</td><td class="n2">${fmt(md.size)}</td>
+          <td><button data-t="${x.t}" data-i="${x.i}" aria-label="${X("Quitar", "Remove")}">×</button></td></tr>`;
       });
       h += `</tbody></table>`;
-    } else $("#breakHint").textContent = "Elige una en el buscador, o agrega una de abajo";
-    // most frequent skills in scope; with a selection, the skills that appear in the SAME postings / syllabi
+    } else $("#breakHint").textContent = X("Elige una en el buscador, o agrega una de abajo", "Pick one in the search box, or add one below");
     inverse();
     const vs = inScopeVac(r, f), ds = inScopeDoc(r, f);
     const top = (list, idx, n) => { const m = new Map(); list.forEach(x => idx[x].forEach(c => { if (!r.cs.has(c)) m.set(c, (m.get(c) || 0) + 1); }));
       return [...m].sort((a, b) => b[1] - a[1]).slice(0, n); };
     const tv = top(vs, vacConcepts, 8), td = top(ds, docConcepts, 8);
     const col = (title, rows, cls, unit) => `<div class="blist ${cls}"><h4>${title}<small>${unit}</small></h4>${rows.length ? rows.map(([c, n], i) =>
-      `<div class="brow"><span class="t"><button class="rchip" data-i="${c}" style="border:0;padding:0;background:none">+ ${esc(C.es[c])}</button></span><span class="n">${fmt(n)}</span>
+      `<div class="brow"><span class="t"><button class="rchip" data-i="${c}" style="border:0;padding:0;background:none">+ ${esc(I.concept(c))}</button></span><span class="n">${fmt(n)}</span>
        <div class="track"><div class="fill" style="width:${n / rows[0][1] * 100}%;animation-delay:${i * 30}ms"></div></div></div>`).join("")
-      : `<p class="empty">Sin coincidencias en este ámbito.</p>`}</div>`;
+      : `<p class="empty">${X("Sin coincidencias en este ámbito.", "No matches in this scope.")}</p>`}</div>`;
     const withSel = r.cs.size > 0;
-    h += `<div class="ex"><h4>${withSel ? `Habilidades que aparecen junto con la selección en ${esc(scope)}` : `Habilidades AM más frecuentes en ${esc(scope)}`}</h4><div class="cols">
-      <div>${col(withSel ? "Se piden en las mismas vacantes" : "En vacantes", tv, "d", "vacantes")}</div>
-      <div>${col(withSel ? "Se enseñan en los mismos programas" : "En programas TecNM", td, "s", "programas")}</div></div></div>`;
+    h += `<div class="ex"><h4>${withSel ? X(`Habilidades que aparecen junto con la selección en ${esc(scope)}`, `Skills that appear together with the selection in ${esc(scope)}`)
+      : X(`Habilidades AM más frecuentes en ${esc(scope)}`, `Most frequent AM skills in ${esc(scope)}`)}</h4><div class="cols">
+      <div>${col(withSel ? X("Se piden en las mismas vacantes", "Requested in the same postings") : X("En vacantes", "In job postings"), tv, "d", X("vacantes", "postings"))}</div>
+      <div>${col(withSel ? X("Se enseñan en los mismos programas", "Taught in the same syllabi") : X("En programas TecNM", "In TecNM syllabi"), td, "s", X("programas", "syllabi"))}</div></div></div>`;
     $("#breakdown").innerHTML = h;
     renderExamples();
   }
@@ -542,27 +521,29 @@
     const el = $("#examples");
     if (!cs.length) { el.innerHTML = ""; return; }
     if (!window.AM_EXAMPLES) {
-      el.innerHTML = `<p class="empty">Cargando ejemplos…</p>`;
+      el.innerHTML = `<p class="empty">${X("Cargando ejemplos…", "Loading examples…")}</p>`;
       if (!exLoading) { exLoading = true; const s = document.createElement("script"); s.src = "data/examples.js"; s.onload = renderExamples; document.body.appendChild(s); }
       return;
     }
-    const E = window.AM_EXAMPLES;
-    el.innerHTML = `<div class="ex">${cs.map(c => `<div><h4>Cómo aparece «${esc(C.es[c])}»</h4><div class="cols">
-      <div class="col d"><b>En vacantes</b>${E.j[c].length ? E.j[c].map(t => `<q>${esc(t)}</q>`).join("") : "<span>No aparece en vacantes.</span>"}</div>
-      <div class="col s"><b>En programas de estudio</b>${E.s[c].length ? E.s[c].map(t => `<q>${esc(t)}</q>`).join("") : "<span>No aparece en programas del TecNM.</span>"}</div>
-      </div></div>`).join("")}</div>`;
+    const E = window.AM_EXAMPLES, en = I.lang === "en";
+    el.innerHTML = `<div class="ex">${cs.map(c => {
+      const syl = en && E.s_en && E.s_en[c].length ? E.s_en[c] : E.s[c];
+      return `<div><h4>${X("Cómo aparece", "How it appears:")} «${esc(I.concept(c))}»</h4><div class="cols">
+      <div class="col d"><b>${X("En vacantes", "In job postings")}${en ? " <small>(original)</small>" : ""}</b>${E.j[c].length ? E.j[c].map(t => `<q>${esc(t)}</q>`).join("") : `<span>${X("No aparece en vacantes.", "Not found in job postings.")}</span>`}</div>
+      <div class="col s"><b>${X("En programas de estudio", "In syllabi")}</b>${syl.length ? syl.map(t => `<q>${esc(t)}</q>`).join("") : `<span>${X("No aparece en programas del TecNM.", "Not found in TecNM syllabi.")}</span>`}</div>
+      </div></div>`;
+    }).join("")}</div>`;
   }
 
   // ── controls ──────────────────────────────────────────────────────────────
-  const NOTE = {
-    demand: "Color: vacantes que mencionan la selección. Puntos: ciudades (tamaño = vacantes).",
-    supply: "Color: programas de asignatura del TecNM que la enseñan. Puntos: planteles. Rayado: estado sin programas recopilados.",
-    both: "Cruce: cada eje se divide en sin / baja / alta (alta = arriba de la mediana de los estados donde aparece).",
-  };
+  const note = () => (S.mode === "demand"
+    ? X("Color: vacantes que mencionan la selección. Puntos: ciudades (tamaño = vacantes).", "Colour: job postings that mention the selection. Dots: cities (size = postings).")
+    : X("Color: programas de asignatura del TecNM que la enseñan. Puntos: planteles. Rayado: estado sin programas recopilados.",
+        "Colour: TecNM course syllabi that teach it. Dots: campuses. Hatched: state with no syllabi collected."));
   function setMode(m, fromTour) {
     if (!fromTour) stopTour();
     S.mode = m;
-    if (m !== "both") S.tab = m;
+    S.tab = m;
     document.querySelectorAll("[data-mode]").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
     update({ animate: true, keepTour: true });
   }
@@ -575,31 +556,32 @@
     if (scrollToMap && innerWidth < 1100) $(".panel").scrollIntoView({ behavior: "smooth" });
   }
 
-  // guided tour: demand → supply → both
-  const TOUR = [
-    { m: "demand", b: "1 de 3 · Dónde la piden", t: "Vacantes que mencionan la selección, por estado y ciudad." },
-    { m: "supply", b: "2 de 3 · Dónde se enseña", t: "Programas de asignatura del TecNM vinculados, por estado y plantel." },
-    { m: "both", b: "3 de 3 · Las dos a la vez", t: "Dónde coinciden la demanda y la oferta, y dónde no." },
+  // guided tour: demand → supply
+  const TOUR = () => [
+    { m: "demand", b: X("1 de 2 · Dónde la piden", "1 of 2 · Where it is requested"), t: X("Vacantes que mencionan la selección, por estado y ciudad.", "Job postings that mention the selection, by state and city.") },
+    { m: "supply", b: X("2 de 2 · Dónde se enseña", "2 of 2 · Where it is taught"), t: X("Programas de asignatura del TecNM vinculados, por estado y plantel.", "Linked TecNM course syllabi, by state and campus.") },
   ];
+  const playLabel = on => ($("#playBtn span").textContent = on ? X("Detener", "Stop") : X("Recorrido", "Tour"));
   function startTour() {
     stopTour();
     tourStep = 0;
-    $("#playBtn").classList.add("on"); $("#playBtn span").textContent = "Detener";
+    $("#playBtn").classList.add("on"); playLabel(true);
     const run = () => {
-      if (tourStep >= TOUR.length) { stopTour(); return; }
-      const st = TOUR[tourStep];
+      const steps = TOUR();
+      if (tourStep >= steps.length) { stopTour(); return; }
+      const st = steps[tourStep];
       $("#caption").innerHTML = `<b>${st.b}</b><span>${st.t}</span>`;
       $("#caption").hidden = false;
       setMode(st.m, true);
       tourStep++;
-      tourTimer = setTimeout(run, 3800);
+      tourTimer = setTimeout(run, 4200);
     };
     run();
   }
   function stopTour() {
     clearTimeout(tourTimer); tourTimer = null;
     if (tourStep >= 0) { tourStep = -1; $("#caption").hidden = true; }
-    $("#playBtn").classList.remove("on"); $("#playBtn span").textContent = "Recorrido";
+    $("#playBtn").classList.remove("on"); playLabel(false);
   }
   $("#playBtn").addEventListener("click", () => (tourTimer ? stopTour() : startTour()));
 
@@ -610,6 +592,7 @@
     if (S.mode !== "demand") p.set("m", S.mode);
     if (S.offered) p.set("o", "1");
     if (S.focus >= 0) p.set("e", D.states[S.focus]);
+    if (I.lang === "en") p.set("lang", "en");
     const h = p.toString();
     history.replaceState(null, "", h ? "#" + h : location.pathname + location.search);
   }
@@ -618,8 +601,8 @@
     S.sel = (p.get("h") || "").split(",").filter(Boolean).map(x => (x[0] === "f" && /^f\d+$/.test(x)
       ? { t: "f", i: +x.slice(1) } : CIDX.has(x) ? { t: "c", i: CIDX.get(x) } : null))
       .filter(x => x && (x.t === "c" || x.i < D.families.length));
-    S.mode = ["demand", "supply", "both"].includes(p.get("m")) ? p.get("m") : "demand";
-    S.tab = S.mode === "supply" ? "supply" : "demand";
+    S.mode = p.get("m") === "supply" ? "supply" : "demand";   // old links with m=both open on demand
+    S.tab = S.mode;
     S.offered = p.get("o") === "1";
     S.focus = D.states.indexOf(p.get("e") || "");
     document.querySelectorAll("[data-mode]").forEach(b => b.classList.toggle("on", b.dataset.mode === S.mode));
@@ -630,10 +613,10 @@
   // ── update ────────────────────────────────────────────────────────────────
   function update({ animate = false, keepTour = false } = {}) {
     if (!keepTour && tourTimer && !animate) stopTour();
-    const names = S.sel.map(x => (x.t === "c" ? C.es[x.i] : D.families[x.i]));
-    $("#mapTitle").textContent = !names.length ? "Toda la manufactura avanzada"
-      : names.length <= 2 ? names.join(" + ") : `${names[0]} + ${names.length - 1} más`;
-    $("#modeNote").textContent = NOTE[S.mode];
+    const names = S.sel.map(selName);
+    $("#mapTitle").textContent = !names.length ? X("Toda la manufactura avanzada", "All advanced manufacturing")
+      : names.length <= 2 ? names.join(" + ") : `${names[0]} + ${names.length - 1} ${X("más", "more")}`;
+    $("#modeNote").textContent = note();
     renderChips();
     drawMap(animate);
     renderPanel();
@@ -642,28 +625,45 @@
     writeHash();
   }
 
-  // about dialog
-  $("#aboutBody").innerHTML = `
+  function renderAbout() {
+    const m = D.meta;
+    $("#aboutBody").innerHTML = X(`
     <p>Este atlas cruza dos fuentes mediante la <b>taxonomía de habilidades de manufactura avanzada (AM) verificada</b>
-      (${fmt(D.meta.n_concepts)} conceptos, construida con el marco de competencias del NIST AMS 600-20 y validada por expertos).</p>
+      (${fmt(m.n_concepts)} conceptos, construida con el marco de competencias del NIST AMS 600-20 y validada por expertos).</p>
     <ul>
-      <li><b>Demanda:</b> ${fmt(D.meta.n_vacancies_total)} vacantes de Indeed México (junio de 2026); ${fmt(D.meta.n_vacancies_am)} mencionan al menos una habilidad AM.
+      <li><b>Demanda:</b> ${fmt(m.n_vacancies_total)} vacantes de Indeed México (junio de 2026); ${fmt(m.n_vacancies_am)} mencionan al menos una habilidad AM.
         Una vacante cuenta una vez aunque mencione varias habilidades seleccionadas.</li>
-      <li><b>Oferta:</b> ${fmt(D.meta.n_syllabi_total)} programas de asignatura publicados por planteles del TecNM; ${fmt(D.meta.n_syllabi_am)} enseñan al menos una habilidad AM.
+      <li><b>Oferta:</b> ${fmt(m.n_syllabi_total)} programas de asignatura publicados por planteles del TecNM; ${fmt(m.n_syllabi_am)} enseñan al menos una habilidad AM.
         Un programa se asigna al estado del plantel que lo publica. Como muchos programas del TecNM son nacionales,
         la casilla bajo el mapa permite contarlos también en los estados que publican el mismo archivo.</li>
       <li>Los estados <b>rayados</b> no tienen programas recopilados: no significa que no se enseñe la habilidad allí.</li>
       <li>Las sugerencias de <b>habilidades similares</b> provienen de la similitud semántica entre conceptos (embeddings);
         «más amplias» y «más específicas» provienen de la jerarquía de la taxonomía.</li>
     </ul>
-    <p>Los datos agregados se generan con <code>build/build_data.py</code> a partir del conjunto de datos del proyecto.</p>`;
+    <p>Los datos agregados se generan con <code>build/build_data.py</code> a partir del conjunto de datos del proyecto.</p>`, `
+    <p>This atlas links two sources through the <b>verified advanced-manufacturing (AM) skills taxonomy</b>
+      (${fmt(m.n_concepts)} concepts, built on the NIST AMS 600-20 competency framework and validated by experts).</p>
+    <ul>
+      <li><b>Demand:</b> ${fmt(m.n_vacancies_total)} job postings from Indeed México (June 2026); ${fmt(m.n_vacancies_am)} mention at least one AM skill.
+        A posting counts once even if it mentions several selected skills.</li>
+      <li><b>Supply:</b> ${fmt(m.n_syllabi_total)} course syllabi published by TecNM campuses; ${fmt(m.n_syllabi_am)} teach at least one AM skill.
+        A syllabus is assigned to the state of the campus that publishes it. Many TecNM syllabi are national,
+        so the box under the map can also count them in every state that publishes the same file.</li>
+      <li><b>Hatched</b> states have no syllabi collected: this does not mean the skill is not taught there.</li>
+      <li><b>Similar skill</b> suggestions come from semantic similarity between concepts (embeddings);
+        "broader" and "narrower" come from the taxonomy hierarchy.</li>
+      <li>Skill names are shown in English; job titles, employers and job-posting phrasings stay in their original language.</li>
+    </ul>
+    <p>The aggregated data are produced by <code>build/build_data.py</code> from the project dataset.</p>`);
+  }
   $("#aboutBtn").addEventListener("click", () => $("#about").showModal());
 
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => update());
   addEventListener("hashchange", () => { readHash(); update({ animate: true }); });
+  addEventListener("langchange", () => { renderAbout(); playLabel(!!tourTimer); if (!sug.hidden) renderSuggest(); update(); });
 
   readHash();
-  // first paint: states sweep in from the west
-  statePaths.attr("fill", css("--zero"));
+  renderAbout();
+  statePaths.attr("fill", css("--zero"));   // first paint: states sweep in from the west
   update({ animate: true });
 })();
