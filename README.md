@@ -5,8 +5,8 @@ An interactive map of Mexico. It shows where advanced-manufacturing (AM) skills 
 It is a plain static site: HTML, CSS and JS, with D3 vendored. There is no build step and no server.
 
 - **Locally:** double-click `index.html`. It also works from `file://`, because the data ships as `.js` files, not as JSON that would have to be fetched.
-- **Live site:** https://habilidades-avanzadas.github.io/ (map) and https://habilidades-avanzadas.github.io/brechas.html (gaps).
-  It is published from the `main` branch of the repository `habilidades-avanzadas/habilidades-avanzadas.github.io`.
+- **Live site:** https://saburbutt.github.io/habilidades-avanzadas/ (map) and https://saburbutt.github.io/habilidades-avanzadas/brechas.html (gaps).
+  It is published by GitHub Pages from the `main` branch of `saburbutt/habilidades-avanzadas`.
 
 ## What it does
 
